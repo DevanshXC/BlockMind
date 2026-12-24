@@ -1,0 +1,67 @@
+databases:
+  - name: blockmind-db
+    plan: free
+    databaseName: blockmind
+    user: blockmind
+
+services:
+  - type: web
+    name: blockmind-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 2 --proxy-headers
+    healthCheckPath: /health
+    envVars:
+      - key: APP_NAME
+        value: BlockMind
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: blockmind-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: BLOCKCHAIN_RPC_URL
+        sync: false
+      - key: CHAIN_ID
+        value: "11155111"
+      - key: AGENT_IDENTITY_ADDRESS
+        sync: false
+      - key: TASK_REGISTRY_ADDRESS
+        sync: false
+      - key: AGENT_REPUTATION_ADDRESS
+        sync: false
+      - key: DEPLOYER_PRIVATE_KEY
+        sync: false
+
+  - type: web
+    name: blockmind-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: VITE_WS_BASE_URL
+        sync: false
+      - key: VITE_CHAIN_ID
+        value: "11155111"
+      - key: VITE_RPC_URL
+        value: https://ethereum-sepolia-rpc.publicnode.com

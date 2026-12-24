@@ -1,0 +1,66 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-blockmind}
+      POSTGRES_USER: ${POSTGRES_USER:-blockmind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-blockmind} -d ${POSTGRES_DB:-blockmind}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: BlockMind
+      APP_ENV: production
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-blockmind}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-blockmind}
+      CHROMA_PERSIST_DIR: /app/data/chroma
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set strong 32+ char JWT_SECRET_KEY}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      BLOCKCHAIN_RPC_URL: ${BLOCKCHAIN_RPC_URL:-}
+      CHAIN_ID: ${CHAIN_ID:-11155111}
+      AGENT_IDENTITY_ADDRESS: ${AGENT_IDENTITY_ADDRESS:-}
+      TASK_REGISTRY_ADDRESS: ${TASK_REGISTRY_ADDRESS:-}
+      AGENT_REPUTATION_ADDRESS: ${AGENT_REPUTATION_ADDRESS:-}
+      DEPLOYER_PRIVATE_KEY: ${DEPLOYER_PRIVATE_KEY:-}
+      RATE_LIMIT_ENABLED: "true"
+      WEB_CONCURRENCY: 2
+    volumes:
+      - chroma_data:/app/data/chroma
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-ws://localhost:8000}
+        VITE_CHAIN_ID: ${VITE_CHAIN_ID:-11155111}
+        VITE_RPC_URL: ${VITE_RPC_URL:-https://ethereum-sepolia-rpc.publicnode.com}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  postgres_data:
+  chroma_data:
